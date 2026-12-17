@@ -1119,8 +1119,12 @@ ApplicationWindow {
     footer: Rectangle {
         height: 28
         color: studioTheme.chrome
+        gradient: Gradient {
+            GradientStop { position: 0; color: studioTheme.metalTop }
+            GradientStop { position: 1; color: studioTheme.metalBottom }
+        }
         border.width: 1
-        border.color: studioTheme.lineSoft
+        border.color: studioTheme.metalRim
 
         RowLayout {
             anchors.fill: parent
@@ -1581,7 +1585,7 @@ ApplicationWindow {
                             Layout.fillWidth: true
                             ColumnLayout {
                                 spacing: 1
-                                Label { text: "4I + 4V Injection"; color: studioTheme.text; font.family: root.uiFont; font.pixelSize: 17; font.weight: Font.DemiBold }
+                                Label { text: "4I + 4V  /  INJECTION"; color: studioTheme.text; font.family: root.uiFont; font.pixelSize: 15; font.weight: Font.DemiBold }
                             }
                             Item { Layout.fillWidth: true }
                             Label {
@@ -1599,8 +1603,13 @@ ApplicationWindow {
                             height: 48
                             enabled: !workflowBar.startQueued
                             radius: 8
-                            color: "#0b1219"
-                            border.width: 0
+                            color: studioTheme.lcdGlass
+                            gradient: Gradient {
+                                GradientStop { position: 0; color: studioTheme.lcdTop }
+                                GradientStop { position: 1; color: studioTheme.lcdGlass }
+                            }
+                            border.width: 1
+                            border.color: studioTheme.lcdRim
 
                             StudioActionMenu {
                                 id: frequencyMenu

@@ -10,7 +10,6 @@ Button {
     property url iconSource
     property real iconSize: 16
     property string toolTipText: ""
-    readonly property string hoverPath: iconSource.toString().replace("/assets/material/", "/assets/material_dark/")
 
     implicitHeight: theme ? theme.controlHeight : 36
     implicitWidth: Math.max(64, contentItem.implicitWidth + 20)
@@ -19,26 +18,23 @@ Button {
     font.weight: Font.DemiBold
     activeFocusOnTab: true
     hoverEnabled: true
-    scale: down ? 0.988 : 1.0
-    Behavior on scale { NumberAnimation { duration: 70; easing.type: Easing.OutCubic } }
+    scale: down ? 0.975 : 1.0
+    Behavior on scale { NumberAnimation { duration: 85; easing.type: Easing.OutCubic } }
 
-    readonly property color activeFill: !enabled ? "#10161d" :
-                                        hovered ? "#edf5ff" :
-                                        tone === "success" ? (hovered ? "#1e5c43" : "#194d38") :
-                                        tone === "danger" ? (hovered ? "#523039" : theme.redSoft) :
-                                        tone === "accent" ? (hovered ? "#1d3c5e" : theme.accentSoft) :
-                                        (down ? "#1a2530" : hovered ? theme.raisedHover : "#141c25")
-    readonly property color activeEdge: !enabled ? theme.lineSoft :
-                                         hovered ? "#aac9e9" :
-                                        tone === "success" ? "#347a59" :
-                                        tone === "danger" ? "#86434b" :
-                                        tone === "accent" ? "#315f8d" :
-                                        (activeFocus ? theme.accent : hovered ? "#3a4a5b" : theme.line)
-    readonly property color activeText: !enabled ? theme.muted2 :
-                                        hovered ? "#142334" :
-                                        tone === "success" ? "#d6f4e6" :
-                                        tone === "danger" ? "#ffdce0" :
-                                        tone === "accent" ? "#dcebff" : theme.textSoft
+    readonly property color activeFill: !enabled ? "#121b22"
+        : tone === "success" ? (hovered ? "#205e49" : "#164837")
+        : tone === "danger" ? (hovered ? "#613040" : "#3d2430")
+        : tone === "accent" ? (hovered ? "#195b77" : "#143f56")
+        : (down ? "#192b39" : hovered ? theme.raisedHover : "#25323c")
+    readonly property color activeEdge: !enabled ? theme.lineSoft
+        : tone === "success" ? theme.green
+        : tone === "danger" ? theme.red
+        : tone === "accent" ? theme.accent
+        : (activeFocus ? theme.accent : hovered ? theme.metalRim : theme.line)
+    readonly property color activeText: !enabled ? theme.muted2
+        : tone === "success" ? "#d5ffed"
+        : tone === "danger" ? "#ffe4ec"
+        : tone === "accent" ? "#dcf9ff" : theme.textSoft
 
     contentItem: Item {
         implicitWidth: centeredContent.implicitWidth
@@ -52,7 +48,7 @@ Button {
             width: control.iconSize
             height: control.iconSize
             anchors.verticalCenter: parent.verticalCenter
-            source: control.hovered && control.enabled ? control.hoverPath : control.iconSource
+            source: control.iconSource
             sourceSize.width: control.iconSize * 2
             sourceSize.height: control.iconSize * 2
             opacity: control.enabled ? 0.94 : 0.30
@@ -74,9 +70,23 @@ Button {
     background: Rectangle {
         radius: control.theme ? control.theme.controlRadius : 7
         color: control.activeFill
+        gradient: Gradient {
+            GradientStop { position: 0; color: Qt.lighter(control.activeFill, 1.32) }
+            GradientStop { position: 0.35; color: control.activeFill }
+            GradientStop { position: 1; color: Qt.darker(control.activeFill, 1.27) }
+        }
         border.width: 1
         border.color: control.activeEdge
-        Behavior on color { ColorAnimation { duration: 90 } }
-        Behavior on border.color { ColorAnimation { duration: 90 } }
+        Behavior on border.color { ColorAnimation { duration: control.theme.microMotionMs } }
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 5
+            anchors.rightMargin: 5
+            height: 1
+            color: "#d1f5ff"
+            opacity: control.down ? 0.04 : control.enabled ? 0.25 : 0.08
+        }
     }
 }

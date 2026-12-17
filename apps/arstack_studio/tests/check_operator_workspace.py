@@ -6,6 +6,7 @@ These assert UI and state-ownership intent; headless QML launch/Windows
 interactive review remain separate acceptance steps.
 """
 from pathlib import Path
+import re
 
 STUDIO = Path(__file__).resolve().parents[1]
 QML = STUDIO / "qml"
@@ -179,8 +180,15 @@ def main() -> None:
     ribbon = source("ModernRibbon.qml")
     checkbox = source("StudioDarkCheckBox.qml")
     calm = source("CalmButton.qml")
+    # Preserve legible typography and an intact logo without freezing
+    # the old oversized title font during hardware-dense UI refinement.
+    title_font = re.search(r"font\.pixelSize:\s*bar\.compact\s*\?\s*(\d+)\s*:\s*(\d+)", ribbon)
     require("Layout.preferredWidth: bar.compact ? 232 : 286" in ribbon
-            and "font.pixelSize: bar.compact ? 21 : 25" in ribbon,
+            and title_font is not None
+            and 18 <= int(title_font.group(1)) <= 23
+            and 20 <= int(title_font.group(2)) <= 26
+            and "Layout.preferredWidth: 58" in ribbon
+            and 'source: Qt.resolvedUrl("../assets/material/smv_injector.svg")' in ribbon,
             "operator brand/logo must stay legible")
     require("indicator: Rectangle {" in checkbox,
             "checkbox must keep one stable custom indicator on hover")
@@ -264,11 +272,14 @@ def main() -> None:
             and "Layout.maximumHeight: root.compactLayout ? 352 : 384" not in main_qml
             and main_qml.index("id: voltageMatrix") < main_qml.index("id: currentMatrix"),
             "Voltage and Current need a vertical, flexible-height editor workspace")
+    # The brand was already checked for text size above. This second gate
+    # protects the image slot and the existing responsive width contract.
     ribbon_qml = source("ModernRibbon.qml")
     require("Layout.preferredWidth: bar.compact ? 232 : 286" in ribbon_qml
-            and "font.pixelSize: bar.compact ? 21 : 25" in ribbon_qml
-            and "width: 53" in ribbon_qml,
-            "SMV Injector branding must be readable at compact and normal widths")
+            and "width: 47" in ribbon_qml
+            and "height: 47" in ribbon_qml
+            and "sourceSize.width: 94" in ribbon_qml,
+            "SMV Injector branding must remain readable at compact and normal widths")
     device_controller = (STUDIO / "src/DeviceController.cpp").read_text(encoding="utf-8")
     workflow = source("WorkflowBar.qml")
     require("const scenario = controller.startScenarioSnapshot()" in workflow
@@ -289,10 +300,14 @@ def main() -> None:
     checkbox_qml = source("StudioDarkCheckBox.qml")
     require("width: 20" in checkbox_qml and "height: 20" in checkbox_qml,
             "checkbox geometry must remain unchanged by hover")
-    require("hovered ? \"#edf5ff\"" in source("CalmButton.qml")
-            and "hovered ? \"#142334\"" in source("CalmButton.qml")
-            and "/assets/material_dark/" in source("CalmButton.qml"),
-            "light hover background must pair with dark caption and icon")
+    # Machined buttons preserve their dark control face while hovering;
+    # an icon from material_dark would lose contrast on this background.
+    calm_button = source("CalmButton.qml")
+    require('source: control.iconSource' in calm_button
+            and "/assets/material_dark/" not in calm_button
+            and 'tone === "success"' in calm_button
+            and "hovered ? \"#edf5ff\"" not in calm_button,
+            "dark hardware controls must retain visible light icons and semantic text")
     combo = source("StudioDarkComboBox.qml")
     require('choice.highlighted || choice.hovered ? "#142334"' in combo
             and 'choice.highlighted || choice.hovered ? "#edf5ff"' in combo,
@@ -422,7 +437,7 @@ def main() -> None:
             and "Balance angles · 120°" in matrix,
             "context actions must stay compact, descriptive and grouped")
     assert "implicitHeight: 65" in source("RibbonAction.qml")
-    assert 'hovered ? "#142334"' in source("RibbonAction.qml")
+    assert 'source: control.iconSource' in source("RibbonAction.qml")
     require('title: ""' in menu and 'property string contextLabel: ""' in menu
             and 'contextLabel: "Magnitude · "' in matrix
             and 'contextLabel: "Angle · "' in matrix
