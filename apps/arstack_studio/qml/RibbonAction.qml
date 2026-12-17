@@ -12,7 +12,6 @@ Button {
     property bool large: true
     property bool iconOnly: false
     property string toolTipText: ""
-    readonly property string hoverPath: iconSource.toString().replace("/assets/material/", "/assets/material_dark/")
     implicitWidth: iconOnly ? 60 : Math.max(67, caption.implicitWidth + 20)
     implicitHeight: 65
     scale: down ? 0.96 : 1.0
@@ -47,7 +46,7 @@ Button {
         Item { Layout.fillHeight: true }
         Image {
             visible: control.iconSource.toString().length > 0
-            source: control.hovered && control.enabled ? control.hoverPath : control.iconSource
+            source: control.iconSource
             Layout.alignment: Qt.AlignHCenter
             Layout.preferredWidth: 24
             Layout.preferredHeight: 24

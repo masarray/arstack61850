@@ -300,10 +300,14 @@ def main() -> None:
     checkbox_qml = source("StudioDarkCheckBox.qml")
     require("width: 20" in checkbox_qml and "height: 20" in checkbox_qml,
             "checkbox geometry must remain unchanged by hover")
-    require("hovered ? \"#edf5ff\"" in source("CalmButton.qml")
-            and "hovered ? \"#142334\"" in source("CalmButton.qml")
-            and "/assets/material_dark/" in source("CalmButton.qml"),
-            "light hover background must pair with dark caption and icon")
+    # Machined buttons preserve their dark control face while hovering;
+    # an icon from material_dark would lose contrast on this background.
+    calm_button = source("CalmButton.qml")
+    require('source: control.iconSource' in calm_button
+            and "/assets/material_dark/" not in calm_button
+            and 'tone === "success"' in calm_button
+            and "hovered ? \"#edf5ff\"" not in calm_button,
+            "dark hardware controls must retain visible light icons and semantic text")
     combo = source("StudioDarkComboBox.qml")
     require('choice.highlighted || choice.hovered ? "#142334"' in combo
             and 'choice.highlighted || choice.hovered ? "#edf5ff"' in combo,
@@ -433,7 +437,7 @@ def main() -> None:
             and "Balance angles · 120°" in matrix,
             "context actions must stay compact, descriptive and grouped")
     assert "implicitHeight: 65" in source("RibbonAction.qml")
-    assert 'hovered ? "#142334"' in source("RibbonAction.qml")
+    assert 'source: control.iconSource' in source("RibbonAction.qml")
     require('title: ""' in menu and 'property string contextLabel: ""' in menu
             and 'contextLabel: "Magnitude · "' in matrix
             and 'contextLabel: "Angle · "' in matrix
