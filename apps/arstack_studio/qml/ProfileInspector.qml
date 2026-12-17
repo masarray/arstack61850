@@ -43,6 +43,9 @@ SurfacePanel {
     Connections {
         target: panel.profiles
         function onSelectedProfileChanged() {
+            svIdField.text = panel.profile.svId || ""
+            svMacField.text = panel.profile.destinationMac || ""
+            svAppIdField.text = panel.profile.appIdHex || ""
             svVlanEnabled.checked = Boolean(panel.profile.vlanPresent)
             svVlanVid.text = String(panel.profile.vlanId === undefined ? 0 : panel.profile.vlanId)
             svVlanPcp.text = String(panel.profile.vlanPriority === undefined ? 4 : panel.profile.vlanPriority)
@@ -281,17 +284,73 @@ SurfacePanel {
                 }
             }
 
-            // Applies to the canonical SV binary profile, not just the UI.
-            // A fresh profile deployment is required before SV START.
+            // All edits are staged locally until Apply; one C++ transaction
+            // validates fields, recompiles the canonical profile and marks
+            // deployment dirty. A stream switch always reloads the editor.
             ColumnLayout {
                 Layout.fillWidth: true
-                spacing: 5
-                Label {
-                    text: "SV VLAN · Ethernet output"
-                    color: panel.theme.text
-                    font.family: panel.uiFont
-                    font.pixelSize: panel.theme.captionSize
-                    font.weight: Font.DemiBold
+                spacing: 6
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Label {
+                        Layout.fillWidth: true
+                        text: "SV WIRE IDENTITY · MANUAL ENTRY"
+                        color: panel.theme.text
+                        font.family: panel.uiFont
+                        font.pixelSize: panel.theme.captionSize
+                        font.weight: Font.DemiBold
+                    }
+                    Label {
+                        text: panel.profile.wireIdentityManual ? "OVERRIDE" : "SCL"
+                        color: panel.profile.wireIdentityManual ? panel.theme.amber : panel.theme.muted
+                        font.family: panel.monoFont
+                        font.pixelSize: panel.theme.captionSize
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Label { text: "svID"; color: panel.theme.muted; font.family: panel.uiFont; font.pixelSize: 10; Layout.preferredWidth: 37 }
+                    NumericField {
+                        id: svIdField
+                        Layout.fillWidth: true
+                        compact: true
+                        theme: panel.theme
+                        monoFont: panel.monoFont
+                        horizontalAlignment: TextInput.AlignLeft
+                        text: panel.profile.svId || ""
+                        maximumLength: 95
+                        enabled: panel.session && panel.session.engineeringEditable
+                    }
+                    Label { text: "APPID"; color: panel.theme.muted; font.family: panel.uiFont; font.pixelSize: 10 }
+                    NumericField {
+                        id: svAppIdField
+                        Layout.preferredWidth: 82
+                        compact: true
+                        theme: panel.theme
+                        monoFont: panel.monoFont
+                        text: panel.profile.appIdHex || ""
+                        maximumLength: 6
+                        enabled: panel.session && panel.session.engineeringEditable
+                    }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Label { text: "DST MAC"; color: panel.theme.muted; font.family: panel.uiFont; font.pixelSize: 10; Layout.preferredWidth: 52 }
+                    NumericField {
+                        id: svMacField
+                        Layout.fillWidth: true
+                        compact: true
+                        theme: panel.theme
+                        monoFont: panel.monoFont
+                        horizontalAlignment: TextInput.AlignLeft
+                        text: panel.profile.destinationMac || ""
+                        maximumLength: 17
+                        enabled: panel.session && panel.session.engineeringEditable
+                    }
                 }
                 RowLayout {
                     Layout.fillWidth: true
@@ -326,28 +385,51 @@ SurfacePanel {
                         validator: IntValidator { bottom: 0; top: 7 }
                         enabled: svVlanEnabled.checked && panel.session && panel.session.engineeringEditable
                     }
+                    Item { Layout.fillWidth: true }
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
                     CalmButton {
                         theme: panel.theme
                         uiFont: panel.uiFont
                         text: "Apply"
                         enabled: panel.session && panel.session.engineeringEditable
                         onClicked: {
-                            if (!svVlanVid.acceptableInput || !svVlanPcp.acceptableInput
-                                    || svVlanVid.text.length === 0 || svVlanPcp.text.length === 0
-                                    || !panel.profiles.configureSelectedVlan(
-                                        svVlanEnabled.checked, Number(svVlanVid.text),
-                                        Number(svVlanPcp.text))) {
-                                panel.controller.showMessage("SV VLAN must have VID 0-4094 and PCP 0-7.", true)
+                            if ((svVlanEnabled.checked &&
+                                    (!svVlanVid.acceptableInput || !svVlanPcp.acceptableInput ||
+                                     svVlanVid.text.length === 0 || svVlanPcp.text.length === 0)) ||
+                                !panel.profiles.configureSelectedWireIdentity(
+                                    svIdField.text, svMacField.text, svAppIdField.text,
+                                    svVlanEnabled.checked,
+                                    svVlanEnabled.checked ? Number(svVlanVid.text) : 0,
+                                    svVlanEnabled.checked ? Number(svVlanPcp.text) : 0)) {
+                                panel.controller.showMessage(
+                                    "Invalid SV identity: svID ASCII 1-95, SV MAC, APPID 0x4000-0x7FFF, VID 0-4094, PCP 0-7.", true)
                                 return
                             }
                             panel.controller.profileDirty = true
-                            panel.controller.showMessage("SV VLAN updated in canonical profile. Deploy before START.", false)
+                            panel.controller.showMessage("SV wire identity updated. Deploy Profile before START.", false)
                         }
                     }
+                    CalmButton {
+                        theme: panel.theme
+                        uiFont: panel.uiFont
+                        text: "Restore SCL"
+                        enabled: panel.profile.wireIdentityManual &&
+                            panel.session && panel.session.engineeringEditable
+                        onClicked: {
+                            if (panel.profiles.resetSelectedWireIdentity()) {
+                                panel.controller.profileDirty = true
+                                panel.controller.showMessage("SCL wire identity restored. Deploy Profile before START.", false)
+                            }
+                        }
+                    }
+                    Item { Layout.fillWidth: true }
                 }
                 Label {
                     Layout.fillWidth: true
-                    text: "VID 0 = priority-tagged (PCP only). A change requires Deploy Profile."
+                    text: "APPID is hexadecimal; DST MAC is the Ethernet destination (not source). VID 0 is priority-tagged. All changes require Deploy Profile."
                     color: panel.theme.muted
                     font.family: panel.uiFont
                     font.pixelSize: panel.theme.captionSize
