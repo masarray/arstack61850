@@ -272,11 +272,14 @@ def main() -> None:
             and "Layout.maximumHeight: root.compactLayout ? 352 : 384" not in main_qml
             and main_qml.index("id: voltageMatrix") < main_qml.index("id: currentMatrix"),
             "Voltage and Current need a vertical, flexible-height editor workspace")
+    # The brand was already checked for text size above. This second gate
+    # protects the image slot and the existing responsive width contract.
     ribbon_qml = source("ModernRibbon.qml")
     require("Layout.preferredWidth: bar.compact ? 232 : 286" in ribbon_qml
-            and "font.pixelSize: bar.compact ? 21 : 25" in ribbon_qml
-            and "width: 53" in ribbon_qml,
-            "SMV Injector branding must be readable at compact and normal widths")
+            and "width: 47" in ribbon_qml
+            and "height: 47" in ribbon_qml
+            and "sourceSize.width: 94" in ribbon_qml,
+            "SMV Injector branding must remain readable at compact and normal widths")
     device_controller = (STUDIO / "src/DeviceController.cpp").read_text(encoding="utf-8")
     workflow = source("WorkflowBar.qml")
     require("const scenario = controller.startScenarioSnapshot()" in workflow
