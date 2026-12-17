@@ -65,3 +65,32 @@ Ready-PR checks on `synchronize`.
 **Cost/accountability:** A skipped Draft run is acceptable metadata.
 A repeated 25-minute ESP-IDF image pull, full Windows package, irrelevant
 protocol matrix or repeated action per WIP commit is not.
+
+
+## Owner-controlled Studio CI and public release (December 2026)
+
+Heavy Studio paired packaging no longer triggers on normal PR synchronization.
+Required, path-scoped protocol and Qt regression checks remain active for ready PRs.
+The owner writes one of these **exact single-line top-level PR comments**:
+
+- /arstack-ci status <40-character PR head SHA> — inspect checks, no new build.
+- /arstack-ci firmware <40-character PR head SHA> — one firmware-only CI dispatch.
+- /arstack-ci field <40-character PR head SHA> — one paired ESP32-P4,
+  Windows Inno Setup/portable and Linux AppImage preview at the pinned SHA.
+- /arstack-release rc <40-character merged PR source SHA> — promote already
+  green, unexpired, exact-source paired preview artifacts to a public **prerelease**.
+  No firmware/compiler rebuild, no replacement of latest stable.
+
+Use the source SHA from the PR's **head** before squash merge, not the merge
+commit SHA. Only repository-owner comments on same-repository main-target PRs
+are authorized. The controller runs exclusively from reviewed default-branch
+code, validates SHA/branch/ownership and avoids duplicate runs and duplicate tags.
+The publisher additionally checks byte-identical Git trees, successful CI,
+artifact provenance, SHA256s, dual-revision firmware image identities and
+paired ZIP contents. Missing/expired evidence fails closed. GitHub-hosted
+Actions artifacts expire; release them before their retention deadline.
+
+The controller deliberately does **not** support an automatic stable promotion.
+Physical packet capture/subscriber acceptance and explicit release qualification
+are separate. The previous dual-RC publication workflow remains available only
+by an explicit workflow dispatch for historical recovery.

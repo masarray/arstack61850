@@ -2,10 +2,6 @@ name: Process Bus Simulator Dual Firmware RC Publisher
 
 # This job PROMOTES a tested exact-PR-head preview. No additional IDF/Qt builds.
 on:
-  push:
-    branches: [main]
-    paths:
-      - docs/releases/PROCESSBUS_DUAL_RC_LAUNCH.md
   workflow_dispatch:
     inputs:
       source_pr:
