@@ -1,0 +1,165 @@
+name: ARStack Smart Comment Controller
+# Default-branch-only trusted control plane; ordinary comments allocate no jobs.
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  contents: read
+  pull-requests: read
+  issues: read
+  checks: read
+  actions: read
+concurrency:
+  group: arstack-smart-comment-controller
+  cancel-in-progress: false
+jobs:
+  authorize:
+    if: >-
+      ${{ github.repository == 'masarray/arstack61850' &&
+          github.event.issue.pull_request &&
+          github.event.comment.author_association == 'OWNER' &&
+          github.event.comment.user.login == github.repository_owner &&
+          (startsWith(github.event.comment.body, '/arstack-ci ') ||
+           startsWith(github.event.comment.body, '/arstack-release ')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      checks: read
+      actions: write
+    outputs:
+      kind: ${{ steps.control.outputs.kind }}
+      tag: ${{ steps.control.outputs.tag }}
+      pr: ${{ steps.control.outputs.pr }}
+      sha: ${{ steps.control.outputs.sha }}
+      merge: ${{ steps.control.outputs.merge }}
+      run: ${{ steps.control.outputs.run }}
+      windows: ${{ steps.control.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Validate owner/SHA policy without native builds
+        run: node --test tests/test_arstack_smart_control.mjs
+      - name: Dispatch exact-SHA CI or authorize RC
+        id: control
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/arstack_smart_control.mjs
+
+  publish-rc:
+    if: ${{ needs.authorize.outputs.kind == 'release' }}
+    needs: authorize
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: ${{ needs.authorize.outputs.tag }}
+      SOURCE_PR: ${{ needs.authorize.outputs.pr }}
+      SOURCE_SHA: ${{ needs.authorize.outputs.sha }}
+      MERGE_SHA: ${{ needs.authorize.outputs.merge }}
+      CI_RUN: ${{ needs.authorize.outputs.run }}
+      WINDOWS_ARTIFACT: ${{ needs.authorize.outputs.windows }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Reuse successful paired exact-source CI artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ci/windows ci/linux ci/firmware
+          gh run download "$CI_RUN" -R "$GITHUB_REPOSITORY" --name "$WINDOWS_ARTIFACT" --dir ci/windows
+          gh run download "$CI_RUN" -R "$GITHUB_REPOSITORY" --name arstack-studio-linux-esp32p4-dual-preview --dir ci/linux
+          gh run download "$CI_RUN" -R "$GITHUB_REPOSITORY" --name arstack-esp32p4-smv-firmware --dir ci/firmware
+      - name: Fail-closed checksums and exact paired pre-v3/v3.x firmware
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 scripts/validate_esp32p4_revision_catalog.py ci/firmware
+          (cd ci/windows && sha256sum -c SHA256SUMS.txt)
+          (cd ci/linux && sha256sum -c ARStack-Studio-linux-x86_64.sha256)
+          (cd ci/firmware && sha256sum -c SHA256SUMS.txt)
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib,re,zipfile
+          root=pathlib.Path('ci')
+          sha=os.environ['SOURCE_SHA']
+          assert re.fullmatch('[a-f0-9]{40}',sha)
+          firmware=json.loads((root/'firmware/firmware-manifest.json').read_text())
+          catalog=json.loads((root/'firmware/firmware-catalog.json').read_text())
+          assert firmware['sourceCommit']==catalog['sourceCommit']==sha
+          assert firmware['buildId']==sha[:16]
+          assert catalog['schema']=='arstack.studio.firmware.catalog.v2'
+          assert len(catalog['images'])==2
+          assert {item['policy'] for item in catalog['images']}=={'pre-v3','v3.x'}
+          hashes=set()
+          for item in catalog['images']:
+              binary=(root/'firmware'/item['image']).read_bytes()
+              digest=hashlib.sha256(binary).hexdigest()
+              assert len(binary)>50000 and digest==item['sha256']
+              assert sha[:16].encode() in binary
+              hashes.add(digest)
+          assert len(hashes)==2
+          portable=list((root/'windows').glob('*-portable.zip'))
+          installer=list((root/'windows').glob('*-setup.exe'))
+          linux=list((root/'linux').glob('*.AppImage'))
+          assert len(portable)==len(installer)==len(linux)==1
+          with zipfile.ZipFile(portable[0]) as archive:
+              assert 'firmware/firmware-catalog.json' in archive.namelist()
+              for item in catalog['images']:
+                  assert hashlib.sha256(archive.read('firmware/'+item['image'])).hexdigest()==item['sha256']
+          print('PAIRED_SV_PREVIEW: PASS source='+sha)
+          PY
+      - name: Stage provenance, checksums and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir release
+          cp ci/windows/*-setup.exe ci/windows/*-portable.zip release/
+          cp ci/linux/*.AppImage ci/linux/*.sha256 release/
+          cp ci/firmware/*.bin ci/firmware/firmware-manifest.json ci/firmware/firmware-catalog.json release/
+          cat > release/RELEASE_NOTES.md <<'NOTES'
+          # ARStack Studio — Manual SV Identity (public release candidate)
+
+          Community-requested manual editing of IEC 61850 Sampled Values svID, destination MAC, APPID, VLAN ID, PCP and 802.1Q tagging. Per-stream overrides use the canonical compiled SCL/profile path. Select a stream, Apply, then deploy before injection. Restore SCL returns to imported identities.
+
+          Includes paired Windows Setup, Windows portable ZIP, Linux AppImage and two ESP32-P4 revision-specific firmware images. Both firmware and Studio derive from the exact successful PR build, and the squash-merged main commit has the identical source tree. The internal Studio version remains 0.1.1-preview.
+
+          This is a public engineering prerelease, NOT a stable certification or physical acceptance claim. New manual identities still require independent receiver/relay/Wireshark verification. Use on an isolated laboratory process bus only; never an energized operational substation. Historical stable release/assets are preserved.
+          NOTES
+          python3 - <<'PY'
+          import json,os,pathlib
+          d={'schema':'arstack.release.provenance.v1','channel':'public-prerelease',
+             'tag':os.environ['RELEASE_TAG'],'sourcePR':int(os.environ['SOURCE_PR']),
+             'sourceHead':os.environ['SOURCE_SHA'],'mergedMain':os.environ['MERGE_SHA'],
+             'nativePreviewRun':int(os.environ['CI_RUN']),
+             'revisionPolicies':['pre-v3','v3.x']}
+          pathlib.Path('release/release-provenance.json').write_text(json.dumps(d,indent=2,sort_keys=True)+'\n')
+          PY
+          (cd release && sha256sum *.bin *.zip *.exe *.AppImage *.json > SHA256SUMS.txt)
+      - name: Publish public prerelease without changing latest stable
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" >/dev/null 2>&1; then
+            echo "Immutable tag exists; fail closed" >&2
+            exit 1
+          fi
+          if gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release exists; fail closed" >&2
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" release/* -R "$GITHUB_REPOSITORY" \
+            --target "$MERGE_SHA" --prerelease --latest=false \
+            --title "ARStack Studio — Manual SV Identity RC1 (PR #$SOURCE_PR)" \
+            --notes-file release/RELEASE_NOTES.md
+          gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" \
+            --json tagName,url,isPrerelease,assets \
+            --jq '{tag:.tagName,url:.url,prerelease:.isPrerelease,assets:(.assets|length)}'

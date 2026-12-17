@@ -4,6 +4,8 @@ on:
     paths:
       - '.github/workflows/**'
       - 'scripts/check_ci_trigger_policy.py'
+      - 'scripts/arstack_smart_control.mjs'
+      - 'tests/test_arstack_smart_control.mjs'
       - 'docs/CI_WORKFLOW_ROUTING.md'
       - 'docs/integration/**'
       - 'tools/integration_preservation_audit.py'
@@ -12,6 +14,8 @@ on:
     paths:
       - '.github/workflows/**'
       - 'scripts/check_ci_trigger_policy.py'
+      - 'scripts/arstack_smart_control.mjs'
+      - 'tests/test_arstack_smart_control.mjs'
       - 'docs/CI_WORKFLOW_ROUTING.md'
       - 'docs/integration/**'
       - 'tools/integration_preservation_audit.py'
@@ -26,6 +30,8 @@ jobs:
     timeout-minutes: 2
     steps:
       - uses: actions/checkout@v4
+      - name: Validate owner comment CI and release control contracts
+        run: node --test tests/test_arstack_smart_control.mjs
       - name: Verify scoped PR workflow routing
         run: python3 scripts/check_ci_trigger_policy.py
       - name: Verify preservation manifest and all 37 non-chain source inventories

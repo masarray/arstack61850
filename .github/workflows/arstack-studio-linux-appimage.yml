@@ -1,11 +1,6 @@
 name: ARStack Studio Linux AppImage
 
 on:
-  pull_request:
-    paths:
-      - 'apps/arstack_studio/**'
-      - '.github/workflows/arstack-studio-linux-appimage.yml'
-      - 'scripts/install-linux.sh'
   # When invoked by Native Preview, reuse the exact PR-head firmware
   # artifact already built in that run. Do not compile a third copy of IDF.
   workflow_call:
@@ -40,7 +35,7 @@ jobs:
         with:
           # A PR's github.sha is usually a synthetic merge commit. The paired
           # firmware job uses the real PR HEAD: compile the matching GUI.
-          ref: ${{ (inputs.release_tag != '' && inputs.release_tag) || github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ (inputs.release_tag != '' && inputs.release_tag) || github.sha }}
           fetch-depth: 0
 
       - name: Confirm release identity before packaging
@@ -132,7 +127,7 @@ jobs:
       - name: Verify and stage pre-v3 + v3.2 preview firmware
         if: ${{ inputs.paired_preview == true }}
         env:
-          EXPECTED_SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_SOURCE_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           test -z "${{ inputs.release_tag }}"

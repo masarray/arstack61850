@@ -1,28 +1,54 @@
 name: ARStack Studio Native Preview
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - 'apps/arstack_studio/**'
-      - 'tests/test_m4_studio_qml_safety_contract.py'
-      # Firmware-only timing fixes MUST create a matched ESP32 image and
-      # Windows Inno installer; do not leave users on stale embedded firmware.
-      - 'embedded/esp32p4_smv_injector/**'
-      - 'include/ariec61850/time_sync/**'
-      - '.github/workflows/arstack-studio-native-preview.yml'
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: "Open same-repo PR number authorized by /arstack-ci field"
+        required: true
+        type: string
+      expected_sha:
+        description: "Exact 40-character current PR head SHA"
+        required: true
+        type: string
+run-name: ARStack Studio Field PR${{ inputs.pr_number }} ${{ inputs.expected_sha }}
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  group: ${{ github.workflow }}-${{ inputs.pr_number }}
   cancel-in-progress: true
 
 jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Reject stale, unauthorized or fork dispatch before allocating native runners
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ inputs.pr_number }}
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REPOSITORY" == "masarray/arstack61850" ]]
+          [[ "$GITHUB_REF_TYPE" == "branch" ]]
+          [[ "$PR_NUMBER" =~ ^[1-9][0-9]*$ ]]
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_SHA" == "$EXPECTED_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq . > /tmp/pr.json
+          jq -e --arg sha "$EXPECTED_SHA" --arg branch "$GITHUB_REF_NAME" --arg repo "$GITHUB_REPOSITORY" \
+            '.state == "open" and .head.sha == $sha and .head.ref == $branch and
+             .head.repo.full_name == $repo and .base.repo.full_name == $repo and .base.ref == "main"' /tmp/pr.json >/dev/null
   # Build one compatible SOURCE firmware bundle from the exact reviewed PR
   # rather than taking an older public firmware that lacks PROFILE-BINARY-V1.
   firmware:
+    needs: preflight
     uses: ./.github/workflows/esp32p4-smv-injector.yml
     with:
       # Only the GUI Preview installer opts into measured local phase sync.
@@ -33,18 +59,18 @@ jobs:
   # runs after the existing exact-HEAD firmware builder, and adds no IDF jobs.
   linux-preview:
     needs: firmware
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     uses: ./.github/workflows/arstack-studio-linux-appimage.yml
     with:
       paired_preview: true
 
   windows-preview:
     needs: firmware
-    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ github.event_name == 'workflow_dispatch' }}
     runs-on: windows-2022
     timeout-minutes: 40
     env:
-      PREVIEW_SHA: ${{ github.event.pull_request.head.sha }}
+      PREVIEW_SHA: ${{ inputs.expected_sha }}
       BASE_PORTABLE_SHA256: 27dfa5374afe9ac9f9235d86dfa26131a3d2f3d26a73205f1fa188a6a3d9ee4c
       BASE_PORTABLE_URL: https://github.com/masarray/arstack61850/releases/download/v0.1.1/ARStack-Studio-0.1.1-win-x64-portable.zip
 
@@ -52,7 +78,7 @@ jobs:
       - name: Checkout exact GUI PR head
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ inputs.expected_sha }}
           persist-credentials: false
 
       - name: M4 Studio QML safety contract regression
@@ -425,7 +451,7 @@ jobs:
       - name: Upload GUI-only Windows preview packages
         uses: actions/upload-artifact@v4
         with:
-          name: arstack-studio-native-preview-win-x64-${{ github.event.pull_request.number }}-${{ github.event.pull_request.head.sha }}
+          name: arstack-studio-native-preview-win-x64-${{ inputs.pr_number }}-${{ inputs.expected_sha }}
           path: |
             dist/ARStack-Studio-Preview-win-x64-setup.exe
             dist/ARStack-Studio-Preview-win-x64-portable.zip
