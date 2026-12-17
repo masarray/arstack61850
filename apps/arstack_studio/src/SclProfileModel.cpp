@@ -10,6 +10,7 @@
 
 #include <QByteArray>
 #include <QFile>
+#include <QRegularExpression>
 #include <QStringList>
 
 #include <algorithm>
@@ -240,6 +241,9 @@ QVariantMap SclProfileModel::selectedProfile() const {
     out.insert(QStringLiteral("compatibilityClass"), row.compatibilityClass);
     out.insert(QStringLiteral("deviceSupport"), row.deviceSupport);
     out.insert(QStringLiteral("warnings"), row.warnings);
+    out.insert(QStringLiteral("wireIdentityManual"),
+        static_cast<std::size_t>(selectedIndex_) < wireIdentityOverrides_.size() &&
+        wireIdentityOverrides_[static_cast<std::size_t>(selectedIndex_)].has_value());
     out.insert(QStringLiteral("errors"), row.errors);
     if (row.profile.has_value()) {
         const auto profileMap = profileToVariantMap(*row.profile);
@@ -264,6 +268,7 @@ void SclProfileModel::installDocument(
         referenceTemplate ? SvProfileFamily::legacy_9_2le
                           : SvProfileFamily::unspecified);
     vlanOverrides_.assign(document_->sampled_values_streams.size(), std::nullopt);
+    wireIdentityOverrides_.assign(document_->sampled_values_streams.size(), std::nullopt);
     rows_.clear();
     m4BinaryEnvelope_.clear();
     m4EnvelopeHash_.clear();
@@ -329,6 +334,7 @@ void SclProfileModel::clear() {
     confirmedNominalFrequencyMilliHz_.reset();
     profileFamilies_.clear();
     vlanOverrides_.clear();
+    wireIdentityOverrides_.clear();
     rows_.clear();
     m4BinaryEnvelope_.clear();
     m4EnvelopeHash_.clear();
@@ -356,12 +362,96 @@ bool SclProfileModel::configureSelectedVlan(const bool present, const int vid, c
         vid < 0 || vid > 4094 || pcp < 0 || pcp > 7) return false;
     const auto index = static_cast<std::size_t>(selectedIndex_);
     if (index >= rows_.size() || !rows_[index].profile.has_value()) return false;
+    // Untagged SV must not retain a hidden PCP/VID in the serialized profile.
+    const auto normalizedVid = static_cast<std::uint16_t>(present ? vid : 0);
+    const auto normalizedPcp = static_cast<std::uint8_t>(present ? pcp : 0);
     const auto& current = *rows_[index].profile;
     if (current.vlan_present == present &&
-        current.vlan_id == static_cast<std::uint16_t>(vid) &&
-        current.vlan_priority == static_cast<std::uint8_t>(pcp)) return true;
-    vlanOverrides_[index] = VlanOverride{
-        present, static_cast<std::uint16_t>(vid), static_cast<std::uint8_t>(pcp)};
+        current.vlan_id == normalizedVid &&
+        current.vlan_priority == normalizedPcp) return true;
+    vlanOverrides_[index] = VlanOverride{present, normalizedVid, normalizedPcp};
+    rebuildRows();
+    return true;
+}
+
+bool SclProfileModel::configureSelectedWireIdentity(
+    const QString& svId, const QString& destinationMac,
+    const QString& appIdHex, const bool vlanPresent,
+    const int vlanId, const int vlanPcp) {
+    if (!document_.has_value() || selectedIndex_ < 0 ||
+        selectedIndex_ >= static_cast<int>(rows_.size()) ||
+        vlanId < 0 || vlanId > 4094 || vlanPcp < 0 || vlanPcp > 7) return false;
+
+    const auto index = static_cast<std::size_t>(selectedIndex_);
+    if (!rows_[index].profile.has_value() ||
+        index >= wireIdentityOverrides_.size() || index >= vlanOverrides_.size()) return false;
+
+    // svID is a bounded IEC VisibleString, not arbitrary UTF-8. Reject
+    // control characters, NUL and oversize before updating any profile state.
+    static const QRegularExpression svIdPattern(
+        QStringLiteral("^[\\x20-\\x7E]{1,95}$"));
+    if (!svIdPattern.match(svId).hasMatch()) return false;
+    const auto idBytes = svId.toLatin1();
+
+    const QString macTextValue = destinationMac.trimmed();
+    static const QRegularExpression macPattern(
+        QStringLiteral("^(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"));
+    if (!macPattern.match(macTextValue).hasMatch()) return false;
+    const auto octets = macTextValue.split(QLatin1Char(':'));
+    std::array<std::uint8_t, 6> mac{};
+    for (std::size_t n = 0; n < mac.size(); ++n) {
+        bool ok = false;
+        const auto octet = octets.at(static_cast<qsizetype>(n)).toUInt(&ok, 16);
+        if (!ok || octet > 255U) return false;
+        mac[n] = static_cast<std::uint8_t>(octet);
+    }
+
+    QString hex = appIdHex.trimmed();
+    if (hex.startsWith(QStringLiteral("0x"), Qt::CaseInsensitive)) hex.remove(0, 2);
+    static const QRegularExpression appIdPattern(
+        QStringLiteral("^[0-9A-Fa-f]{1,4}$"));
+    if (!appIdPattern.match(hex).hasMatch()) return false;
+    bool appIdOk = false;
+    const auto appId = hex.toUInt(&appIdOk, 16);
+    if (!appIdOk || !ar::iec61850::sampled_values::is_valid_sv_app_id(
+            static_cast<std::uint16_t>(appId))) return false;
+
+    const auto& current = *rows_[index].profile;
+    const bool macValid = current.transport_mode ==
+        ar::iec61850::sampled_values::SvTransportMode::multicast
+        ? ar::iec61850::sampled_values::is_iec_sv_multicast_mac(mac)
+        : ar::iec61850::sampled_values::is_valid_sv_unicast_mac(mac);
+    if (!macValid) return false;
+
+    WireIdentityOverride identity{
+        std::string{idBytes.constData(), static_cast<std::size_t>(idBytes.size())},
+        mac, static_cast<std::uint16_t>(appId)};
+    const VlanOverride vlan{
+        vlanPresent, static_cast<std::uint16_t>(vlanPresent ? vlanId : 0),
+        static_cast<std::uint8_t>(vlanPresent ? vlanPcp : 0)};
+    const bool unchanged = current.sv_id == identity.svId &&
+        current.destination_mac == identity.destinationMac &&
+        current.app_id == identity.appId &&
+        current.vlan_present == vlan.present && current.vlan_id == vlan.vid &&
+        current.vlan_priority == vlan.pcp;
+    if (unchanged) return true;
+    // Commit both overrides before a single compile. This produces the
+    // exact same V1 binary and M4 stream envelope as the displayed profile.
+    wireIdentityOverrides_[index] = std::move(identity);
+    vlanOverrides_[index] = vlan;
+    rebuildRows();
+    return true;
+}
+
+bool SclProfileModel::resetSelectedWireIdentity() {
+    if (!document_.has_value() || selectedIndex_ < 0 ||
+        selectedIndex_ >= static_cast<int>(wireIdentityOverrides_.size()) ||
+        selectedIndex_ >= static_cast<int>(vlanOverrides_.size())) return false;
+    const auto index = static_cast<std::size_t>(selectedIndex_);
+    if (!wireIdentityOverrides_[index].has_value() &&
+        !vlanOverrides_[index].has_value()) return true;
+    wireIdentityOverrides_[index].reset();
+    vlanOverrides_[index].reset();
     rebuildRows();
     return true;
 }
@@ -454,6 +544,13 @@ void SclProfileModel::rebuildRows() {
             row.deviceSupport = QStringLiteral("blocked");
         } else {
             row.profile = std::move(compiled.profile);
+            if (streamIndex < wireIdentityOverrides_.size() &&
+                wireIdentityOverrides_[streamIndex].has_value()) {
+                const auto& override = *wireIdentityOverrides_[streamIndex];
+                row.profile->sv_id = override.svId;
+                row.profile->destination_mac = override.destinationMac;
+                row.profile->app_id = override.appId;
+            }
             if (streamIndex < vlanOverrides_.size() &&
                 vlanOverrides_[streamIndex].has_value()) {
                 const auto& override = *vlanOverrides_[streamIndex];

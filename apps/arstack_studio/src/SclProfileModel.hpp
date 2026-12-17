@@ -77,6 +77,12 @@ public:
     // Operator L2 override is compiled into the SAME canonical device profile
     // and binary transaction. It is never a display-only VLAN setting.
     Q_INVOKABLE bool configureSelectedVlan(bool present, int vid, int pcp);
+    // One validated operator transaction updates the same canonical profile
+    // used by V1 and M4 binary deployment, never a QML-only display copy.
+    Q_INVOKABLE bool configureSelectedWireIdentity(const QString& svId,
+        const QString& destinationMac, const QString& appIdHex,
+        bool vlanPresent, int vlanId, int vlanPcp);
+    Q_INVOKABLE bool resetSelectedWireIdentity();
 
 signals:
     void sourceChanged();
@@ -102,6 +108,11 @@ private:
         std::uint16_t vid{};
         std::uint8_t pcp{};
     };
+    struct WireIdentityOverride final {
+        std::string svId;
+        std::array<std::uint8_t, 6> destinationMac{};
+        std::uint16_t appId{};
+    };
     void rebuildRows();
     [[nodiscard]] QVariantMap profileToVariantMap(
         const ar::iec61850::sampled_values::SvPublisherProfile& profile) const;
@@ -111,6 +122,7 @@ private:
     std::optional<std::uint32_t> confirmedNominalFrequencyMilliHz_;
     std::vector<ar::iec61850::sampled_values::SvProfileFamily> profileFamilies_;
     std::vector<std::optional<VlanOverride>> vlanOverrides_;
+    std::vector<std::optional<WireIdentityOverride>> wireIdentityOverrides_;
     std::vector<Row> rows_;
     QByteArray m4BinaryEnvelope_;
     QString m4EnvelopeHash_;

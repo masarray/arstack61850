@@ -226,10 +226,65 @@ int checkReferenceTemplate(int argc, char* argv[]) {
         qCritical().noquote() << "SV VLAN binary profile mismatch" << edited;
         return 5;
     }
-    if (!profiles.loadReferenceTemplate() ||
+    // Manual identity is canonical wire data, not merely displayed text.
+    // Invalid attempts must leave both model and encoded bytes untouched.
+    if (!profiles.configureSelectedWireIdentity(
+            QStringLiteral("LAB_MU_01"), QStringLiteral("01:0C:CD:04:00:11"),
+            QStringLiteral("0x4020"), true, 130, 6)) {
+        qCritical().noquote() << "SV manual wire identity rejected valid settings";
+        return 6;
+    }
+    const auto manual = profiles.selectedProfile();
+    const auto manualBlob = manual.value(QStringLiteral("deviceProfileBinary")).toByteArray();
+    ar::iec61850::sampled_values::CompiledSvDeviceProfile manualDecoded{};
+    const auto manualBytes = std::span<const std::uint8_t>{
+        reinterpret_cast<const std::uint8_t*>(manualBlob.constData()),
+        static_cast<std::size_t>(manualBlob.size())};
+    if (manualBlob.isEmpty() ||
+        !ar::iec61850::sampled_values::SvDeviceProfileBinaryCodec::decode(
+            manualBytes, manualDecoded).success() ||
+        std::string(manualDecoded.sv_id.data(), manualDecoded.sv_id_length) != "LAB_MU_01" ||
+        manualDecoded.destination_mac != std::array<std::uint8_t, 6>{
+            0x01, 0x0C, 0xCD, 0x04, 0x00, 0x11} ||
+        manualDecoded.app_id != 0x4020 || !manualDecoded.vlan_present ||
+        manualDecoded.vlan_id != 130 || manualDecoded.vlan_priority != 6 ||
+        !manual.value(QStringLiteral("wireIdentityManual")).toBool()) {
+        qCritical().noquote() << "SV manual identity not encoded on wire";
+        return 6;
+    }
+    if (profiles.configureSelectedWireIdentity(
+            QStringLiteral("BAD"), QStringLiteral("FF:FF:FF:FF:FF:FF"),
+            QStringLiteral("0x4020"), true, 130, 6) ||
+        profiles.configureSelectedWireIdentity(
+            QStringLiteral("BAD"), QStringLiteral("01:0C:CD:04:00:11"),
+            QStringLiteral("0x3FFF"), true, 130, 6) ||
+        profiles.configureSelectedWireIdentity(
+            QString(96, QLatin1Char('X')), QStringLiteral("01:0C:CD:04:00:11"),
+            QStringLiteral("0x4020"), true, 130, 6) ||
+        profiles.selectedProfile().value(QStringLiteral("deviceProfileBinary")).toByteArray() != manualBlob ||
+        !profiles.confirmCounterModulus(4000) ||
+        profiles.selectedProfile().value(QStringLiteral("deviceProfileBinary")).toByteArray() != manualBlob) {
+        qCritical().noquote() << "SV manual identity validation/recompile regression";
+        return 6;
+    }
+    if (!profiles.resetSelectedWireIdentity() ||
+        profiles.selectedProfile().value(QStringLiteral("svId")).toString() !=
+            QStringLiteral("ARSTACK_SV01") ||
         profiles.selectedProfile().value(QStringLiteral("vlanId")).toInt() != 0 ||
-        profiles.selectedProfile().value(QStringLiteral("vlanPriority")).toInt() != 4) {
-        qCritical().noquote() << "SV VLAN override leaked across reference reload";
+        profiles.selectedProfile().value(QStringLiteral("wireIdentityManual")).toBool()) {
+        qCritical().noquote() << "SV manual identity Restore SCL failed";
+        return 6;
+    }
+    if (!profiles.configureSelectedWireIdentity(
+            QStringLiteral("LAB_MU_02"), QStringLiteral("01:0C:CD:04:00:12"),
+            QStringLiteral("0x4021"), false, 0, 0) ||
+        !profiles.loadReferenceTemplate() ||
+        profiles.selectedProfile().value(QStringLiteral("svId")).toString() !=
+            QStringLiteral("ARSTACK_SV01") ||
+        profiles.selectedProfile().value(QStringLiteral("vlanId")).toInt() != 0 ||
+        profiles.selectedProfile().value(QStringLiteral("vlanPriority")).toInt() != 4 ||
+        profiles.selectedProfile().value(QStringLiteral("wireIdentityManual")).toBool()) {
+        qCritical().noquote() << "SV wire identity override leaked across reference reload";
         return 6;
     }
     qInfo().noquote()
