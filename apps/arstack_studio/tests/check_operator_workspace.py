@@ -182,7 +182,7 @@ def main() -> None:
     calm = source("CalmButton.qml")
     # Preserve legible typography and an intact logo without freezing
     # the old oversized title font during hardware-dense UI refinement.
-    title_font = re.search(r"font\\.pixelSize:\\s*bar\\.compact\\s*\\?\\s*(\\d+)\\s*:\\s*(\\d+)", ribbon)
+    title_font = re.search(r"font\.pixelSize:\s*bar\.compact\s*\?\s*(\d+)\s*:\s*(\d+)", ribbon)
     require("Layout.preferredWidth: bar.compact ? 232 : 286" in ribbon
             and title_font is not None
             and 18 <= int(title_font.group(1)) <= 23
