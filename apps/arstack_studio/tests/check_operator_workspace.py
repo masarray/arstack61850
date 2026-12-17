@@ -6,6 +6,7 @@ These assert UI and state-ownership intent; headless QML launch/Windows
 interactive review remain separate acceptance steps.
 """
 from pathlib import Path
+import re
 
 STUDIO = Path(__file__).resolve().parents[1]
 QML = STUDIO / "qml"
@@ -179,8 +180,15 @@ def main() -> None:
     ribbon = source("ModernRibbon.qml")
     checkbox = source("StudioDarkCheckBox.qml")
     calm = source("CalmButton.qml")
+    # Preserve legible typography and an intact logo without freezing
+    # the old oversized title font during hardware-dense UI refinement.
+    title_font = re.search(r"font\\.pixelSize:\\s*bar\\.compact\\s*\\?\\s*(\\d+)\\s*:\\s*(\\d+)", ribbon)
     require("Layout.preferredWidth: bar.compact ? 232 : 286" in ribbon
-            and "font.pixelSize: bar.compact ? 21 : 25" in ribbon,
+            and title_font is not None
+            and 18 <= int(title_font.group(1)) <= 23
+            and 20 <= int(title_font.group(2)) <= 26
+            and "Layout.preferredWidth: 58" in ribbon
+            and 'source: Qt.resolvedUrl("../assets/material/smv_injector.svg")' in ribbon,
             "operator brand/logo must stay legible")
     require("indicator: Rectangle {" in checkbox,
             "checkbox must keep one stable custom indicator on hover")
