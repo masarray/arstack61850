@@ -296,7 +296,7 @@ SurfacePanel {
                     Label {
                         Layout.fillWidth: true
                         text: "SV WIRE IDENTITY · MANUAL ENTRY"
-                        color: panel.theme.text
+                        color: panel.theme.accent
                         font.family: panel.uiFont
                         font.pixelSize: panel.theme.captionSize
                         font.weight: Font.DemiBold

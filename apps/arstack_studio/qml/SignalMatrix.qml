@@ -18,10 +18,14 @@ Rectangle {
     property string unitText: "A RMS"
     property bool compact: false
 
-    color: matrix.theme.surface2
+    color: matrix.theme.lcdGlass
+    gradient: Gradient {
+        GradientStop { position: 0; color: matrix.theme.lcdTop }
+        GradientStop { position: 1; color: matrix.theme.lcdGlass }
+    }
     radius: 7
     border.width: 1
-    border.color: matrix.theme.lineSoft
+    border.color: matrix.theme.lcdRim
 
     function phaseColorFor(index) {
         return [theme.phaseA, theme.phaseB, theme.phaseC, theme.phaseN][index]
@@ -248,9 +252,9 @@ Rectangle {
                 Layout.fillHeight: true
                 Layout.minimumHeight: 34
                 Layout.preferredHeight: matrix.compact ? 40 : 42
-                color: signalRow.selected ? "#101c27"
-                    : (magnitudeField.activeFocus || phaseField.activeFocus) ? "#0f1922"
-                    : rowHover.hovered ? "#0d161e" : "transparent"
+                color: signalRow.selected ? "#123140"
+                    : (magnitudeField.activeFocus || phaseField.activeFocus) ? "#102b38"
+                    : rowHover.hovered ? "#0a2632" : "transparent"
                 Behavior on color { ColorAnimation { duration: 90 } }
 
                 HoverHandler { id: rowHover }
@@ -260,8 +264,8 @@ Rectangle {
 
                 Rectangle {
                     visible: signalRow.selected
-                    width: 2
-                    opacity: 0.86
+                    width: 3
+                    opacity: 1.0
                     anchors.left: parent.left
                     anchors.top: parent.top
                     anchors.bottom: parent.bottom
@@ -278,7 +282,17 @@ Rectangle {
                         Layout.preferredWidth: 46
                         Layout.alignment: Qt.AlignVCenter
                         spacing: 6
-                        Rectangle { width: 6; height: 6; radius: 3; color: signalRow.phaseColor }
+                        Rectangle {
+                            width: 9; height: 9; radius: 5
+                            color: signalRow.phaseColor
+                            border.width: 2
+                            border.color: signalRow.selected ? matrix.theme.text : matrix.theme.lcdGlass
+                            Rectangle {
+                                width: 3; height: 3; radius: 2
+                                anchors.centerIn: parent
+                                color: "#ffffff"; opacity: 0.55
+                            }
+                        }
                         Label {
                             text: signalRow.sid
                             color: signalRow.selected ? matrix.theme.text : matrix.theme.textSoft

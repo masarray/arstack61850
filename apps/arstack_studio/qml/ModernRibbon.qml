@@ -55,21 +55,25 @@ Rectangle {
             spacing: 8
 
             Rectangle {
-                Layout.preferredWidth: 64
-                Layout.preferredHeight: 64
-                width: 64
-                height: 64
-                radius: 10
-                color: "#0d151d"
+                Layout.preferredWidth: 58
+                Layout.preferredHeight: 58
+                width: 58
+                height: 58
+                radius: 8
+                color: bar.theme.lcdGlass
+                gradient: Gradient {
+                    GradientStop { position: 0; color: bar.theme.lcdTop }
+                    GradientStop { position: 1; color: bar.theme.lcdGlass }
+                }
                 border.width: 1
-                border.color: bar.theme.lineSoft
+                border.color: bar.theme.lcdRim
                 Image {
                     anchors.centerIn: parent
-                    width: 53
-                    height: 53
+                    width: 47
+                    height: 47
                     source: Qt.resolvedUrl("../assets/material/smv_injector.svg")
-                    sourceSize.width: 68
-                    sourceSize.height: 68
+                    sourceSize.width: 94
+                    sourceSize.height: 94
                 }
             }
 
@@ -78,7 +82,7 @@ Rectangle {
                 text: "SMV Injector"
                 color: bar.theme.text
                 font.family: bar.uiFont
-                font.pixelSize: bar.compact ? 21 : 25
+                font.pixelSize: bar.compact ? 19 : 21
                 font.weight: Font.Bold
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter

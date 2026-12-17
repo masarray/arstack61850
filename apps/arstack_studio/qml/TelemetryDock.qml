@@ -23,9 +23,13 @@ Rectangle {
     implicitHeight: 34
     Layout.preferredHeight: expanded ? 132 : 34
     color: theme.surface
+    gradient: Gradient {
+        GradientStop { position: 0; color: telemetry.theme.metalTop }
+        GradientStop { position: 1; color: telemetry.theme.metalBottom }
+    }
     radius: theme.panelRadius
     border.width: 1
-    border.color: theme.line
+    border.color: theme.metalRim
     clip: true
     Behavior on Layout.preferredHeight { NumberAnimation { duration: 180; easing.type: Easing.InOutCubic } }
 
@@ -38,7 +42,10 @@ Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 34
             color: headerMouse.containsMouse ? theme.raisedHover : theme.raised
-            Behavior on color { ColorAnimation { duration: 90 } }
+            gradient: Gradient {
+                GradientStop { position: 0; color: headerMouse.containsMouse ? telemetry.theme.metalLight : telemetry.theme.metalTop }
+                GradientStop { position: 1; color: telemetry.theme.metalBottom }
+            }
 
             MouseArea {
                 id: headerMouse

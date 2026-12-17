@@ -14,7 +14,7 @@ TextField {
     hoverEnabled: true
     horizontalAlignment: Text.AlignRight
     verticalAlignment: TextInput.AlignVCenter
-    color: invalidInput ? theme.red : theme.text
+    color: invalidInput ? theme.red : (activeFocus ? theme.lcdText : theme.text)
     selectionColor: theme.accent
     selectedTextColor: theme.bg
     font.family: monoFont
@@ -39,12 +39,25 @@ TextField {
 
     background: Rectangle {
         radius: 6
-        color: field.activeFocus ? "#0b141d" : (field.hovered ? "#101922" : "#0d141b")
-        border.width: 1
+        color: field.theme.lcdGlass
+        gradient: Gradient {
+            GradientStop { position: 0.0; color: field.activeFocus ? "#143b49" : field.hovered ? "#102c39" : field.theme.lcdTop }
+            GradientStop { position: 1.0; color: field.theme.lcdGlass }
+        }
+        border.width: field.activeFocus ? 2 : 1
         border.color: field.invalidInput ? field.theme.red
             : field.activeFocus ? field.theme.accent
-            : field.hovered ? "#334252" : field.theme.lineSoft
-        Behavior on color { ColorAnimation { duration: 90 } }
-        Behavior on border.color { ColorAnimation { duration: 90 } }
+            : field.hovered ? field.theme.lcdRim : field.theme.lineSoft
+        Behavior on border.color { ColorAnimation { duration: field.theme.microMotionMs } }
+        Rectangle {
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: 5
+            anchors.rightMargin: 5
+            height: 1
+            color: field.theme.lcdRim
+            opacity: field.enabled ? 0.40 : 0.08
+        }
     }
 }

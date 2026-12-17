@@ -19,9 +19,14 @@ Rectangle {
     signal closeRequested()
 
     color: theme.surface
+    gradient: Gradient {
+        GradientStop { position: 0.0; color: frame.theme.metalTop }
+        GradientStop { position: 0.05; color: frame.theme.surface }
+        GradientStop { position: 1.0; color: frame.theme.metalBottom }
+    }
     radius: theme.panelRadius
     border.width: 1
-    border.color: theme.lineSoft
+    border.color: theme.metalRim
     clip: true
 
     ColumnLayout {
@@ -31,7 +36,11 @@ Rectangle {
         Rectangle {
             Layout.fillWidth: true
             Layout.preferredHeight: 30
-            color: theme.surface2
+            color: theme.raised
+            gradient: Gradient {
+                GradientStop { position: 0; color: frame.theme.metalTop }
+                GradientStop { position: 1; color: frame.theme.metalBottom }
+            }
 
             MouseArea {
                 anchors.fill: parent
@@ -95,7 +104,7 @@ Rectangle {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 height: 1
-                color: theme.lineSoft
+                color: theme.metalRim
             }
         }
 

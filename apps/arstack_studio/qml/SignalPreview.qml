@@ -25,6 +25,7 @@ SurfacePanel {
     property bool previewRunning: false
     property real previewCursorMs: 0
 
+    machined: preview.showHeader
     color: preview.showHeader ? preview.theme.surface : "transparent"
     border.width: preview.showHeader ? 1 : 0
     radius: preview.showHeader ? preview.theme.panelRadius : 0
